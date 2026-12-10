@@ -106,10 +106,9 @@ const $ = id => document.getElementById(id);
 
 /* ===== 닉네임 / 랭킹 저장소 =====
  * - 닉네임은 대소문자·앞뒤 공백을 무시하고 하나의 키로 취급해요.
- * - 닉네임마다 기록은 1개만 저장하고, 더 높은 점수일 때만 갱신해요.
- * - 온라인: Firebase 익명 로그인 uid가 닉네임의 주인이에요. 다른 사람은 그 닉네임에 쓸 수 없고,
- *   이 규칙은 클라이언트가 아니라 Firebase 규칙이 서버에서 강제해요.
- * - 로컬: 이 브라우저의 임의 ID가 주인이에요.
+ * - 같은 닉네임은 같은 사람으로 취급해요. 닉네임마다 기록은 1개만 저장하고, 더 높은 점수일 때만 갱신해요.
+ * - 누구나 어떤 닉네임으로든 플레이할 수 있어요. (닉네임 소유권 확인 없음)
+ * - Firebase 익명 로그인은 '로그인한 사람만 쓰기 허용' 규칙을 위해서만 써요.
  */
 const LOCAL_KEY = 'apple_bin8_scores';
 const DB = FIREBASE.dbUrl.replace(/\/$/, '') + '/scores_bin8';
@@ -288,16 +287,11 @@ async function startGame() {
   const name = $('preName').value.trim().slice(0, 10);
   if (!name) { $('preMsg').textContent = '닉네임을 먼저 입력해 주세요.'; $('preName').focus(); return; }
   $('startBtn').disabled = true;
-  $('preMsg').textContent = '닉네임 확인 중...';
+  $('preMsg').textContent = '연결 확인 중...';
   try {
-    const me = await myId();
-    const rec = await getOne(nameKey(name));
-    if (rec && rec.owner !== me) {
-      $('preMsg').textContent = '이미 사용 중인 닉네임이에요. 다른 닉네임을 입력해 주세요.';
-      $('startBtn').disabled = false; return;
-    }
+    await myId();   // 온라인 연결(익명 로그인) 확인
   } catch {
-    $('preMsg').textContent = '닉네임을 확인하지 못했어요. 네트워크를 확인해 주세요.';
+    $('preMsg').textContent = '서버에 연결하지 못했어요. 네트워크를 확인해 주세요.';
     $('startBtn').disabled = false; return;
   }
   $('startBtn').disabled = false;
@@ -334,18 +328,13 @@ async function submitScore() {
   showRetry(false);
   $('submitMsg').textContent = `${myName}님의 점수를 등록하는 중...`;
   try {
-    const me = await myId();
     const key = nameKey(myName), rec = await getOne(key);
-    if (rec && rec.owner !== me) {
-      $('submitMsg').textContent = `'${myName}' 닉네임은 이미 다른 사람이 사용 중이라 등록이 거부됐어요. 다른 닉네임으로 등록해 주세요.`;
-      showRetry(true); return;
-    }
     if (rec && rec.score >= score) {
       submitted = true;
       $('submitMsg').textContent = `기존 최고 기록(${rec.score}점)보다 낮아서 랭킹은 그대로예요.`;
       renderBoard(); return;
     }
-    await putOne(key, { name: myName, score, t: Date.now(), owner: me });
+    await putOne(key, { name: myName, score, t: Date.now() });
     submitted = true;
     $('submitMsg').textContent = rec ? `${myName}님의 새 최고 기록! ${score}점 🎉` : `${myName}님, 랭킹에 등록됐어요! 🎉`;
     renderBoard();
@@ -364,8 +353,7 @@ $('retryBtn').addEventListener('click', () => {
 async function renderBoard() {
   $('mode').textContent = ONLINE ? '온라인 랭킹 (모든 플레이어 공유) · 닉네임별 최고 점수' : '이 기기에만 저장되는 랭킹 · 닉네임별 최고 점수';
   const ol = $('lb'); ol.innerHTML = '';
-  let list, me = null;
-  try { me = await myId(); } catch {}
+  let list;
   try { list = Object.values(await getAll()); }
   catch { ol.innerHTML = '<li><span></span><span>랭킹을 불러오지 못했어요</span><span></span></li>'; return; }
   list = list.filter(s => s && typeof s.score === 'number')
@@ -373,7 +361,7 @@ async function renderBoard() {
   if (!list.length) { ol.innerHTML = '<li><span></span><span style="color:#8a7a6e">아직 기록이 없어요</span><span></span></li>'; return; }
   list.forEach((s, i) => {
     const li = document.createElement('li');
-    if (me && s.owner === me) li.className = 'mine';
+    if (myName && nameKey(String(s.name)) === nameKey(myName)) li.className = 'mine';
     const a = document.createElement('span'); a.className = 'rk'; a.textContent = i + 1;
     const b = document.createElement('span'); b.textContent = String(s.name).slice(0, 10);
     const c = document.createElement('span'); c.className = 'sc'; c.textContent = s.score;
