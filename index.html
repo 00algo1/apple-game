@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>사과 게임 - 1~7로 8 만들기</title>
+<style>
+  :root { --bg:#fdf6ec; --card:#fff; --ink:#3b2a20; --red:#e5383b; --green:#2e9e4f; --muted:#8a7a6e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:1180px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; }
+  @media (max-width:900px){ .wrap{ grid-template-columns:1fr; } }
+  h1 { margin:0 0 8px; font-size:22px; }
+  .card { background:var(--card); border-radius:14px; padding:14px; box-shadow:0 2px 10px rgba(0,0,0,.08); }
+  .hud { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; font-weight:700; font-size:18px; gap:8px; flex-wrap:wrap; }
+  .target { background:#fff3cd; border-radius:8px; padding:2px 10px; font-family:monospace; }
+  .bar { height:10px; background:#eadfd2; border-radius:6px; overflow:hidden; margin-bottom:10px; }
+  .bar > div { height:100%; width:100%; background:var(--green); transition:width .1s linear; }
+  .board { position:relative; touch-action:none; user-select:none; }
+  canvas { width:100%; display:block; border-radius:10px; background:#f3ead9; cursor:crosshair; touch-action:none; }
+  .overlay { position:absolute; inset:0; background:rgba(40,25,15,.78); border-radius:10px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:#fff; text-align:center; padding:16px; overflow:auto; }
+  .overlay.hidden { display:none; }
+  .overlay h2 { margin:0; font-size:26px; }
+  .overlay p { margin:0; line-height:1.5; }
+  button { font:inherit; font-weight:700; border:0; border-radius:10px; padding:10px 20px; background:var(--red); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  input[type=text] { font:inherit; padding:10px; border-radius:10px; border:2px solid #ddd; width:180px; text-align:center; }
+  .row { display:flex; gap:8px; align-items:center; justify-content:center; flex-wrap:wrap; }
+  ol { margin:8px 0 0; padding:0; list-style:none; }
+  ol li { display:grid; grid-template-columns:28px 1fr auto; gap:6px; padding:6px 4px; border-bottom:1px solid #f0e6d8; font-size:15px; }
+  ol li:nth-child(1) .rk{ color:#d4a000; } ol li:nth-child(2) .rk{ color:#8e8e8e; } ol li:nth-child(3) .rk{ color:#b5651d; }
+  .rk { font-weight:800; } .sc { font-weight:800; }
+  .mode { font-size:12px; color:var(--muted); margin:4px 0 0; }
+  .help { font-size:13px; color:var(--muted); margin-top:8px; line-height:1.5; }
+  .mine { background:#fff3cd; border-radius:6px; }
+  table.conv { border-collapse:collapse; margin-top:6px; font-family:monospace; font-size:13px; }
+  table.conv td, table.conv th { border:1px solid #e3d6c4; padding:2px 8px; text-align:center; }
+  details { margin-top:8px; font-size:13px; color:var(--muted); }
+  summary { cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>🍎 사과 게임 <small style="font-size:14px;color:#8a7a6e">1~7로 8 만들기</small></h1>
+    <div class="card">
+      <div class="hud">
+        <span>점수 <span id="score">0</span></span>
+        <span class="target">목표 합 <span id="tgt"></span></span>
+        <span>⏱ <span id="time">120</span>초</span>
+      </div>
+      <div class="bar"><div id="bar"></div></div>
+      <div class="board" id="board">
+        <canvas id="cv"></canvas>
+        <div class="overlay" id="startOv">
+          <h2>🍎 사과 게임 (1~7 → 8)</h2>
+          <p>사과에는 <b>1~7</b>만 있어요. (사과의 숫자는 2진수로 표시돼요, 예: 101₂ = 5)<br>
+             드래그로 묶은 사과들의 합이 <b>8 (= 1000₂)</b>이면<br>사과가 사라지고 점수를 얻어요. 제한 시간 120초!<br>
+             <span style="font-size:13px;opacity:.85">닉네임은 <b>학번 4자리</b>로만 입력할 수 있어요. (예: 1211 = 1학년 2반 11번)</span></p>
+          <input type="text" id="preName" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="학번 4자리 (예: 1211)">
+          <p id="preMsg" style="font-size:14px;color:#ffd37a;min-height:1.2em"></p>
+          <button id="startBtn">게임 시작</button>
+        </div>
+        <div class="overlay hidden" id="endOv">
+          <h2>시간 종료!</h2>
+          <p>최종 점수 <b id="finalScore" style="font-size:32px">0</b></p>
+          <p id="submitMsg" style="font-size:15px"></p>
+          <div class="row" id="retryRow" style="display:none">
+            <input type="text" id="retryName" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="학번 4자리">
+            <button id="retryBtn">이 학번으로 등록</button>
+          </div>
+          <button id="againBtn" style="background:#555">다시 하기</button>
+        </div>
+      </div>
+      <p class="help">사과가 사라진 빈칸도 사각형 안에 포함해도 돼요. 합이 정확히 8이 아니면 아무 일도 일어나지 않아요. 사과 1개당 1점.</p>
+      <details>
+        <summary>2진수 ↔ 10진수 표 (힌트)</summary>
+        <table class="conv" id="conv"></table>
+      </details>
+    </div>
+  </div>
+  <div class="card">
+    <h1 style="font-size:18px">🏆 랭킹 TOP 20</h1>
+    <p class="mode" id="mode"></p>
+    <ol id="lb"></ol>
+  </div>
+</div>
+
+<script>
+/* ===== 온라인 랭킹 설정 =====
+ * 아래 두 값을 모두 채우면 Firebase(Realtime Database + 익명 로그인)에 연결돼서
+ * 모든 플레이어가 같은 랭킹을 보게 돼요. 비워 두면 이 브라우저에만 저장돼요.
+ *   dbUrl  : 예) "https://내프로젝트-default-rtdb.firebaseio.com"
+ *   apiKey : Firebase 프로젝트 설정 > 일반 > 웹 API 키
+ * (웹 API 키는 공개돼도 괜찮아요. 보안은 Firebase 규칙(firebase-rules.json)이 담당해요.)
+ */
+const FIREBASE = {
+  dbUrl: "https://algo-apple-game-default-rtdb.firebaseio.com",
+  apiKey: "AIzaSyD7qyzOfHZyFKqZ3mHh7S_xpgbEGXadkIY"
+};
+const ONLINE = !!(FIREBASE.dbUrl && FIREBASE.apiKey);
+
+/* 학번 규칙: 1~3학년(1자리) + 1~3반(1자리) + 01~21번(2자리) */
+const ID_RE = /^[1-3][1-3](0[1-9]|1[0-9]|2[01])$/;
+const ID_HELP = '학번 4자리를 정확히 입력해 주세요. (학년 1~3, 반 1~3, 번호 01~21 — 예: 1211)';
+const COLS = 17, ROWS = 10, TIME = 120, TARGET = 8, MAXV = 7;
+const bin = v => v.toString(2);   // 사과 숫자와 선택 합은 항상 2진수로 표시
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+
+/* ===== 닉네임 / 랭킹 저장소 =====
+ * - 닉네임은 대소문자·앞뒤 공백을 무시하고 하나의 키로 취급해요.
+ * - 같은 닉네임은 같은 사람으로 취급해요. 닉네임마다 기록은 1개만 저장하고, 더 높은 점수일 때만 갱신해요.
+ * - 누구나 어떤 닉네임으로든 플레이할 수 있어요. (닉네임 소유권 확인 없음)
+ * - Firebase 익명 로그인은 '로그인한 사람만 쓰기 허용' 규칙을 위해서만 써요.
+ */
+const LOCAL_KEY = 'apple_bin8_scores';
+const DB = FIREBASE.dbUrl.replace(/\/$/, '') + '/scores_bin8';
+const localId = (() => {
+  let id = localStorage.getItem('apple_bin_cid');
+  if (!id) {
+    id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now());
+    localStorage.setItem('apple_bin_cid', id);
+  }
+  return id;
+})();
+
+let auth = null;   // { idToken, refreshToken, uid, exp }
+const AUTH_STORE = 'apple_fb_auth';
+function keepAuth(j, fresh) {
+  auth = fresh
+    ? { idToken: j.idToken, refreshToken: j.refreshToken, uid: j.localId, exp: Date.now() + (+j.expiresIn) * 1000 }
+    : { idToken: j.id_token, refreshToken: j.refresh_token, uid: j.user_id, exp: Date.now() + (+j.expires_in) * 1000 };
+  try { localStorage.setItem(AUTH_STORE, JSON.stringify({ refreshToken: auth.refreshToken, uid: auth.uid })); } catch {}
+  return auth;
+}
+async function ensureAuth() {
+  if (auth && auth.exp > Date.now() + 60000) return auth;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(AUTH_STORE) || 'null'); } catch {}
+  if (saved && saved.refreshToken) {   // 저장된 로그인 갱신
+    const r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(FIREBASE.apiKey)}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(saved.refreshToken)
+    });
+    if (r.ok) return keepAuth(await r.json(), false);
+  }
+  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(FIREBASE.apiKey)}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true })
+  });
+  if (!r.ok) throw new Error('auth');
+  return keepAuth(await r.json(), true);
+}
+async function myId() { return ONLINE ? (await ensureAuth()).uid : localId; }
+
+function nameKey(n) {   // Firebase 키에 쓸 수 없는 문자를 피하려고 16진수로 변환
+  return Array.from(new TextEncoder().encode(n.trim().toLowerCase())).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function getAll() {
+  if (ONLINE) {
+    const r = await fetch(DB + '.json');
+    if (!r.ok) throw new Error('load');
+    return (await r.json()) || {};
+  }
+  try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}'); } catch { return {}; }
+}
+async function getOne(key) {
+  if (ONLINE) {
+    const r = await fetch(`${DB}/${key}.json`);
+    if (!r.ok) throw new Error('load');
+    return await r.json();
+  }
+  return (await getAll())[key] || null;
+}
+async function putOne(key, rec) {
+  if (ONLINE) {
+    const a = await ensureAuth();
+    const r = await fetch(`${DB}/${key}.json?auth=${encodeURIComponent(a.idToken)}`, { method: 'PUT', body: JSON.stringify(rec) });
+    if (!r.ok) throw new Error('save');
+  } else {
+    const all = await getAll(); all[key] = rec;
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(all));
+  }
+}
+
+/* ===== 게임 상태 ===== */
+let grid = [], score = 0, endAt = 0, running = false, timer = null;
+let drag = null, submitted = false, myName = '';
+let cssW = 0, cssH = 0, cell = 0;
+
+function newGrid() {
+  grid = Array.from({length: ROWS * COLS}, () => 1 + Math.floor(Math.random() * MAXV));
+  const r = grid.reduce((a, b) => a + b, 0) % TARGET;
+  if (r) {   // 전체 합이 8의 배수가 되도록 한 칸 조정
+    for (;;) {
+      const i = Math.floor(Math.random() * grid.length), v = grid[i];
+      if (v - r >= 1) { grid[i] = v - r; break; }
+      if (v + (TARGET - r) <= MAXV) { grid[i] = v + (TARGET - r); break; }
+    }
+  }
+}
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  cssW = cv.parentElement.clientWidth;
+  cell = cssW / COLS;
+  cssH = cell * ROWS;
+  cv.width = cssW * dpr; cv.height = cssH * dpr;
+  cv.style.height = cssH + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw();
+}
+
+function selRect() {
+  if (!drag) return null;
+  return { x1: Math.min(drag.x0, drag.x1), x2: Math.max(drag.x0, drag.x1),
+           y1: Math.min(drag.y0, drag.y1), y2: Math.max(drag.y0, drag.y1) };
+}
+function selectedCells() {
+  const r = selRect(); if (!r) return [];
+  const out = [];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const cx = (x + .5) * cell, cy = (y + .5) * cell;
+    if (cx >= r.x1 && cx <= r.x2 && cy >= r.y1 && cy <= r.y2) out.push(y * COLS + x);
+  }
+  return out;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, cssW, cssH);
+  const sel = new Set(selectedCells());
+  const sum = [...sel].reduce((a, i) => a + grid[i], 0);
+  const good = sum === TARGET;
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const i = y * COLS + x, v = grid[i];
+    if (!v) continue;
+    const cx = (x + .5) * cell, cy = (y + .55) * cell, r = cell * .42;
+    const hot = sel.has(i);
+    const g = ctx.createRadialGradient(cx - r*.3, cy - r*.3, r*.1, cx, cy, r);
+    g.addColorStop(0, hot ? (good ? '#9be8a8' : '#ffd37a') : '#ff7b7e');
+    g.addColorStop(1, hot ? (good ? '#2e9e4f' : '#e0a100') : '#d62828');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3d8c40';
+    ctx.beginPath(); ctx.ellipse(cx + r*.25, cy - r*1.0, r*.3, r*.15, -0.6, 0, Math.PI * 2); ctx.fill();
+    const s = bin(v), k = s.length <= 1 ? .46 : s.length === 2 ? .42 : .34;
+    ctx.fillStyle = '#fff';
+    ctx.font = `800 ${cell * k}px monospace`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(s, cx, cy + 1);
+  }
+  const r = selRect();
+  if (r) {
+    ctx.fillStyle = good ? 'rgba(46,158,79,.22)' : 'rgba(40,110,230,.18)';
+    ctx.strokeStyle = good ? '#2e9e4f' : '#286ee6';
+    ctx.lineWidth = 2;
+    ctx.fillRect(r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1);
+    ctx.strokeRect(r.x1, r.y1, r.x2 - r.x1, r.y2 - r.y1);
+    if (sel.size) {
+      ctx.fillStyle = good ? '#2e9e4f' : '#286ee6';
+      ctx.font = '800 16px monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.fillText('합 ' + bin(sum), r.x1 + 4, Math.max(18, r.y1 - 2));
+    }
+  }
+}
+
+function pos(e) {
+  const b = cv.getBoundingClientRect();
+  return { x: Math.max(0, Math.min(cssW, e.clientX - b.left)), y: Math.max(0, Math.min(cssH, e.clientY - b.top)) };
+}
+cv.addEventListener('pointerdown', e => {
+  if (!running) return;
+  cv.setPointerCapture(e.pointerId);
+  const p = pos(e); drag = {x0: p.x, y0: p.y, x1: p.x, y1: p.y}; draw();
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const p = pos(e); drag.x1 = p.x; drag.y1 = p.y; draw();
+});
+cv.addEventListener('pointerup', () => {
+  if (!drag) return;
+  const cells = selectedCells().filter(i => grid[i]);
+  const sum = cells.reduce((a, i) => a + grid[i], 0);
+  if (running && sum === TARGET) { cells.forEach(i => grid[i] = 0); score += cells.length; $('score').textContent = score; }
+  drag = null; draw();
+});
+cv.addEventListener('pointercancel', () => { drag = null; draw(); });
+
+/* ===== 시작 / 종료 ===== */
+async function startGame() {
+  const name = $('preName').value.trim();
+  if (!ID_RE.test(name)) { $('preMsg').textContent = ID_HELP; $('preName').focus(); return; }
+  $('startBtn').disabled = true;
+  $('preMsg').textContent = '연결 확인 중...';
+  try {
+    await myId();   // 온라인 연결(익명 로그인) 확인
+  } catch {
+    $('preMsg').textContent = '서버에 연결하지 못했어요. 네트워크를 확인해 주세요.';
+    $('startBtn').disabled = false; return;
+  }
+  $('startBtn').disabled = false;
+  myName = name; localStorage.setItem('apple_bin_name', name);
+  $('preMsg').textContent = '';
+  newGrid(); score = 0; submitted = false;
+  $('score').textContent = 0;
+  $('startOv').classList.add('hidden'); $('endOv').classList.add('hidden');
+  running = true; endAt = Date.now() + TIME * 1000;
+  clearInterval(timer); timer = setInterval(tick, 100);
+  tick(); draw();
+}
+function tick() {
+  const left = Math.max(0, endAt - Date.now());
+  $('time').textContent = Math.ceil(left / 1000);
+  const bar = $('bar'); bar.style.width = (left / (TIME * 1000) * 100) + '%';
+  bar.style.background = left < 20000 ? '#e5383b' : '#2e9e4f';
+  if (left <= 0) endGame();
+}
+function endGame() {
+  running = false; clearInterval(timer); drag = null; draw();
+  $('finalScore').textContent = score;
+  $('endOv').classList.remove('hidden');
+  submitScore();
+}
+
+/* ===== 랭킹 등록 ===== */
+function showRetry(show) {
+  $('retryRow').style.display = show ? '' : 'none';
+  if (show) $('retryName').value = myName;
+}
+async function submitScore() {
+  if (submitted) return;
+  showRetry(false);
+  $('submitMsg').textContent = `${myName}님의 점수를 등록하는 중...`;
+  try {
+    const key = nameKey(myName), rec = await getOne(key);
+    if (rec && rec.score >= score) {
+      submitted = true;
+      $('submitMsg').textContent = `기존 최고 기록(${rec.score}점)보다 낮아서 랭킹은 그대로예요.`;
+      renderBoard(); return;
+    }
+    await putOne(key, { name: myName, score, t: Date.now() });
+    submitted = true;
+    $('submitMsg').textContent = rec ? `${myName}님의 새 최고 기록! ${score}점 🎉` : `${myName}님, 랭킹에 등록됐어요! 🎉`;
+    renderBoard();
+  } catch {
+    $('submitMsg').textContent = '등록에 실패했어요. 네트워크를 확인하고 다시 시도해 주세요.';
+    showRetry(true);
+  }
+}
+$('retryBtn').addEventListener('click', () => {
+  const name = $('retryName').value.trim();
+  if (!ID_RE.test(name)) { $('submitMsg').textContent = ID_HELP; return; }
+  myName = name; localStorage.setItem('apple_bin_name', name);
+  submitScore();
+});
+
+async function renderBoard() {
+  $('mode').textContent = ONLINE ? '온라인 랭킹 (모든 플레이어 공유) · 학번별 최고 점수' : '이 기기에만 저장되는 랭킹 · 학번별 최고 점수';
+  const ol = $('lb'); ol.innerHTML = '';
+  let list;
+  try { list = Object.values(await getAll()); }
+  catch { ol.innerHTML = '<li><span></span><span>랭킹을 불러오지 못했어요</span><span></span></li>'; return; }
+  list = list.filter(s => s && typeof s.score === 'number')
+             .sort((a, b) => b.score - a.score || a.t - b.t).slice(0, 20);
+  if (!list.length) { ol.innerHTML = '<li><span></span><span style="color:#8a7a6e">아직 기록이 없어요</span><span></span></li>'; return; }
+  list.forEach((s, i) => {
+    const li = document.createElement('li');
+    if (myName && nameKey(String(s.name)) === nameKey(myName)) li.className = 'mine';
+    const a = document.createElement('span'); a.className = 'rk'; a.textContent = i + 1;
+    const b = document.createElement('span'); b.textContent = String(s.name).slice(0, 10);
+    const c = document.createElement('span'); c.className = 'sc'; c.textContent = s.score;
+    li.append(a, b, c); ol.append(li);
+  });
+}
+
+/* ===== 초기화 ===== */
+$('startBtn').addEventListener('click', startGame);
+$('againBtn').addEventListener('click', () => { $('endOv').classList.add('hidden'); $('startOv').classList.remove('hidden'); $('preName').value = ''; $('preMsg').textContent = ''; });
+$('preName').value = '';
+['preName', 'retryName'].forEach(id => $(id).addEventListener('input', e => {   // 숫자만, 최대 4자리
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+}));
+$('preName').addEventListener('keydown', e => { if (e.key === 'Enter') startGame(); });
+$('retryName').addEventListener('keydown', e => { if (e.key === 'Enter') $('retryBtn').click(); });
+window.addEventListener('resize', resize);
+
+$('conv').innerHTML = '<tr><th>10진수</th>' + [1,2,3,4,5,6,7,8].map(v => `<td>${v}</td>`).join('') +
+  '</tr><tr><th>2진수</th>' + [1,2,3,4,5,6,7,8].map(v => `<td>${v.toString(2)}</td>`).join('') + '</tr>';
+$('tgt').textContent = '1000₂';
+
+newGrid(); resize(); renderBoard();
+</script>
+</body>
+</html>
